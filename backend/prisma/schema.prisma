@@ -1,0 +1,242 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/client"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Tenant {
+  id               String            @id @default(uuid())
+  name             String
+  createdAt        DateTime          @default(now())
+  users            User[]
+  brands           Brand[]
+  purchaseBatches  PurchaseBatch[]
+  transactions     Transaction[]
+  customers        Customer[]
+  customerPayments CustomerPayment[]
+  invoices         Invoice[]
+  warehouses       Warehouse[]
+  stockTransfers   StockTransfer[]
+  botSetting       BotSetting?
+}
+
+model User {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  username     String   @unique
+  passwordHash String
+  role         String   @default("CASHIER") // ADMIN | CASHIER | WAREHOUSE
+  createdAt    DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+model Warehouse {
+  id                String          @id @default(uuid())
+  tenantId          String
+  tenant            Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name              String
+  code              String
+  location          String?
+  isDefault         Boolean         @default(false)
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  purchaseBatches   PurchaseBatch[]
+  outgoingTransfers StockTransfer[] @relation("FromWarehouse")
+  incomingTransfers StockTransfer[] @relation("ToWarehouse")
+  transactions      Transaction[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+model Brand {
+  id                   String          @id @default(uuid())
+  tenantId             String
+  tenant               Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name                 String
+  color                String          @default("rose")
+  packetsPerBox        Int             @default(10)
+  boxBuyPrice          Int             @default(0)
+  boxSellPrice         Int             @default(0)
+  packBuyPrice         Int             @default(0)
+  packSellPrice        Int             @default(0)
+  barcodeBox           String?
+  barcodePack          String?
+  minBoxAlertThreshold Int?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  purchaseBatches      PurchaseBatch[]
+  transactions         Transaction[]
+  invoiceItems         InvoiceItem[]
+  stockTransfers       StockTransfer[]
+
+  @@index([tenantId])
+}
+
+model PurchaseBatch {
+  id                String     @id @default(uuid())
+  tenantId          String
+  tenant            Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brandId           String
+  brand             Brand      @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  warehouseId       String?
+  warehouse         Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  initialPackets    Int
+  remainingPackets  Int
+  unitCostPerPacket Int
+  unitBoxBuyPrice   Int
+  jalaliDate        String
+  note              String?
+  createdAt         DateTime   @default(now())
+
+  @@index([brandId, createdAt])
+  @@index([tenantId])
+  @@index([warehouseId])
+}
+
+model StockTransfer {
+  id                String    @id @default(uuid())
+  tenantId          String
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transferNumber    Int
+  fromWarehouseId   String
+  fromWarehouse     Warehouse @relation("FromWarehouse", fields: [fromWarehouseId], references: [id], onDelete: Cascade)
+  toWarehouseId     String
+  toWarehouse       Warehouse @relation("ToWarehouse", fields: [toWarehouseId], references: [id], onDelete: Cascade)
+  brandId           String
+  brand             Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  saleType          String    // BOX | PACK
+  qty               Int
+  totalPackets      Int
+  unitCostPerPacket Int
+  jalaliDate        String
+  time              String
+  note              String?
+  createdByUserId   String?
+  createdAt         DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([brandId])
+  @@index([fromWarehouseId])
+  @@index([toWarehouseId])
+}
+
+model Transaction {
+  id          String     @id @default(uuid())
+  tenantId    String
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brandId     String
+  brand       Brand      @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  invoiceId   String?
+  invoice     Invoice?   @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  warehouseId String?
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  type        String     // box_buy | box_sale | pack_sale
+  qty         Int
+  unitPrice   Int
+  unitCost    Int
+  totalAmount Int
+  netProfit   Int
+  jalaliDate  String
+  time        String
+  note        String?
+  createdAt   DateTime   @default(now())
+
+  @@index([brandId])
+  @@index([tenantId])
+  @@index([invoiceId])
+  @@index([warehouseId])
+}
+
+model Customer {
+  id        String            @id @default(uuid())
+  tenantId  String
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fullName  String
+  shopName  String?
+  phone     String?
+  dueDate   String?
+  note      String?
+  createdAt DateTime          @default(now())
+  payments  CustomerPayment[]
+  invoices  Invoice[]
+
+  @@index([tenantId])
+}
+
+model CustomerPayment {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amount     Int
+  jalaliDate String
+  time       String?
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
+  @@index([tenantId])
+}
+
+model Invoice {
+  id               String        @id @default(uuid())
+  tenantId         String
+  tenant           Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceNumber    Int
+  customerId       String?
+  customer         Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName     String?
+  paymentStatus    String        @default("PAID_CASH") // PAID_CASH | PAID_POS | CREDIT_DEBT | PARTIAL
+  subtotal         Int
+  discount         Int           @default(0)
+  totalAmount      Int
+  paidAmount       Int           @default(0)
+  netInvoiceProfit Int           @default(0)
+  jalaliDate       String
+  time             String
+  note             String?
+  createdAt        DateTime      @default(now())
+  items            InvoiceItem[]
+  transactions     Transaction[]
+
+  @@index([tenantId])
+  @@index([customerId])
+}
+
+model InvoiceItem {
+  id         String  @id @default(uuid())
+  invoiceId  String
+  invoice    Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  brandId    String
+  brand      Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  brandName  String
+  saleType   String  // BOX | PACK
+  qty        Int
+  unitPrice  Int
+  unitCost   Int
+  lineTotal  Int
+  lineProfit Int
+
+  @@index([invoiceId])
+}
+
+model BotSetting {
+  id                  String   @id @default(uuid())
+  tenantId            String   @unique
+  tenant              Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  botToken            String?
+  adminChatId         String?
+  enableDailyReport   Boolean  @default(true)
+  enableLowStockAlert Boolean  @default(true)
+  enableCreditAlert   Boolean  @default(true)
+  dailyReportHour     Int      @default(23)
+  updatedAt           DateTime @updatedAt
+}

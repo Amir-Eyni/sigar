@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply antialiased selection:bg-amber-500/30 selection:text-slate-950;
+  }
+  h1, h2, h3, h4, p, button, input, select, textarea {
+    font-family: 'Vazirmatn', Tahoma, sans-serif;
+  }
+}
+
+@layer components {
+  .safe-h2 {
+    @apply text-xs font-extrabold tracking-wider text-slate-400;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
