@@ -1,5 +1,7 @@
 export const API_BASE =
-  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_URL) ||
+  (typeof import.meta !== 'undefined' &&
+    ((import.meta as any).env?.VITE_API_BASE_URL ||
+      (import.meta as any).env?.VITE_API_URL)) ||
   'http://localhost:3000/api/v1';
 
 const TOKEN_KEY = 'sigar:jwt:token';

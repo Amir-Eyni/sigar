@@ -9,6 +9,8 @@
     "start:prod": "node dist/main",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",
+    "prisma:generate:pg": "prisma generate --schema=prisma/schema.postgresql.prisma",
+    "prisma:push:pg": "prisma db push --schema=prisma/schema.postgresql.prisma",
     "prisma:seed": "tsx prisma/seed.ts",
     "seed": "tsx prisma/seed.ts"
   },
