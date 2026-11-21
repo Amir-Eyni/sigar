@@ -91,10 +91,14 @@ export function ModalHost() {
       title="بازنشانی به داده‌های نمونه"
       description="تمام برندها و تراکنش‌های فعلی حذف و داده‌های نمونه اولیه بازگردانی می‌شود. توصیه می‌شود ابتدا خروجی پشتیبان بگیرید."
       confirmLabel="بازنشانی"
-      onConfirm={() => {
-        resetSample();
-        notify('داده‌ها به نمونه اولیه بازنشانی شد.');
+      onConfirm={async () => {
         closeModal();
+        try {
+          await resetSample();
+          notify('داده‌ها با موفقیت به نمونه اولیه بازنشانی شد.', 'success');
+        } catch (err: any) {
+          notify(err?.message || 'خطا در بازنشانی داده‌ها', 'error');
+        }
       }}
     />
   );

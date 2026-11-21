@@ -50,6 +50,12 @@ export class BrandsController {
   }
 
   @Roles('ADMIN')
+  @Post('reset-sample')
+  async resetSample(@Request() req: any) {
+    return this.brandsService.resetSample(req.user.tenantId);
+  }
+
+  @Roles('ADMIN')
   @Delete(':id')
   async delete(@Param('id') id: string, @Request() req: any) {
     return this.brandsService.delete(id, req.user.tenantId);

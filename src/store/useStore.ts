@@ -99,7 +99,7 @@ export interface Store {
     invoices?: Invoice[],
     invoiceSeq?: number,
   ) => void;
-  resetSample: () => void;
+  resetSample: () => Promise<void> | void;
 
   /* ---- Phase 2: customers, invoices, POS ---- */
   addCustomer: (input: Omit<Customer, 'id' | 'payments'>) => string;
@@ -217,14 +217,24 @@ export const useStore = create<Store>((set, get) => ({
       view: { name: 'overview_grid' },
     }),
 
-  resetSample: () =>
+  resetSample: async () => {
+    const sampleBrands = cloneSampleBrands();
     set({
-      brands: cloneSampleBrands(),
+      brands: sampleBrands,
       customers: [],
       invoices: [],
       invoiceSeq: 0,
       view: { name: 'overview_grid' },
-    }),
+    });
+    flushSave();
+
+    try {
+      await brandsApi.resetSample();
+      await get().syncWithBackend?.();
+    } catch (err) {
+      console.warn('Backend reset skipped or offline, Dexie reset successfully:', err);
+    }
+  },
 
   /* ---- Phase 2 ---- */
 

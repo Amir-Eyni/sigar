@@ -117,6 +117,10 @@ export const brandsApi = {
       method: 'PATCH',
       body: JSON.stringify({ updates }),
     }),
+  resetSample: async () =>
+    request<{ ok: boolean; message: string }>('/brands/reset-sample', {
+      method: 'POST',
+    }),
 };
 
 export const transactionsApi = {
