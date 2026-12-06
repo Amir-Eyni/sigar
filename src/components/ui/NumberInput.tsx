@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { faNum } from '../../lib/format';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { faNum, formatGroupedInputNumber, parseGroupedInputNumber } from '../../lib/format';
 
 interface NumberInputProps {
   label: string;
@@ -31,6 +31,21 @@ export function NumberInput({
   quickAdds,
   disabled,
 }: NumberInputProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const [draft, setDraft] = useState<string | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
+  const lastValueRef = useRef(safeValue);
+  const clampValue = (next: number) =>
+    Math.min(max ?? Number.MAX_SAFE_INTEGER, Math.max(min, next));
+  const displayValue = draft ?? (safeValue === 0 ? '' : formatGroupedInputNumber(safeValue));
+
+  useEffect(() => {
+    if (safeValue === lastValueRef.current) return;
+    lastValueRef.current = safeValue;
+    if (!isFocused) setDraft(null);
+  }, [safeValue, isFocused]);
+
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -41,18 +56,60 @@ export function NumberInput({
       </div>
 
       <input
-        type="number"
+        ref={inputRef}
+        type="text"
         dir="ltr"
         inputMode="numeric"
+        role="spinbutton"
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={safeValue}
+        aria-valuetext={formatGroupedInputNumber(safeValue)}
         className={`${INPUT_CLASS} ${error ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20' : ''}`}
-        value={Number.isFinite(value) ? value : 0}
-        min={min}
-        max={max}
-        step={step}
+        value={displayValue}
         disabled={disabled}
+        onFocus={() => {
+          setIsFocused(true);
+          setDraft((current) => current ?? (safeValue === 0 ? '' : formatGroupedInputNumber(safeValue)));
+        }}
+        onBlur={() => setIsFocused(false)}
+        onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          const direction = event.key === 'ArrowUp' ? 1 : -1;
+          const next = clampValue(safeValue + direction * step * (event.shiftKey ? 10 : 1));
+          setDraft(formatGroupedInputNumber(next));
+          onChange(next);
+        }}
         onChange={(event) => {
-          const next = event.target.value === '' ? 0 : Number(event.target.value);
-          onChange(Number.isFinite(next) ? next : 0);
+          const input = event.currentTarget;
+          const cursor = input.selectionStart ?? input.value.length;
+          const digitsBeforeCursor = input.value
+            .slice(0, cursor)
+            .replace(/[^\d۰-۹٠-٩]/g, '').length;
+          const parsed = input.value.trim() ? parseGroupedInputNumber(input.value) : min;
+
+          if (parsed === null) {
+            setDraft((current) => current ?? (safeValue === 0 ? '' : formatGroupedInputNumber(safeValue)));
+            return;
+          }
+
+          const next = clampValue(parsed);
+          setDraft(input.value.trim() ? formatGroupedInputNumber(next) : '');
+          onChange(next);
+          window.requestAnimationFrame(() => {
+            const currentInput = inputRef.current;
+            if (!currentInput || document.activeElement !== currentInput) return;
+
+            const formatted = formatGroupedInputNumber(next);
+            let nextCursor = 0;
+            let digitsSeen = 0;
+            while (nextCursor < formatted.length && digitsSeen < digitsBeforeCursor) {
+              if (/[0-9۰-۹٠-٩]/.test(formatted[nextCursor])) digitsSeen += 1;
+              nextCursor += 1;
+            }
+            currentInput.setSelectionRange(nextCursor, nextCursor);
+          });
         }}
       />
 

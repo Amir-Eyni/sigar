@@ -34,6 +34,7 @@ export function BrandDetailView({ brandId }: { brandId: string }) {
 
   const metrics = useMemo(() => getBrandMetrics(brand), [brand]);
   const theme = BRAND_THEMES[brand.color];
+  const outOfStock = metrics.remainingTotalPackets === 0;
 
   return (
     <div className="space-y-5">
@@ -67,7 +68,7 @@ export function BrandDetailView({ brandId }: { brandId: string }) {
               {metrics.isLowStock ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 font-bold text-rose-600">
                   <AlertTriangle size={11} />
-                  هشدار کسری موجودی
+                  {outOfStock ? 'بدون موجودی' : 'موجودی کم'}
                 </span>
               ) : null}
             </div>

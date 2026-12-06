@@ -117,7 +117,7 @@ export function InventoryTable({ brands }: { brands: Brand[] }) {
                       </button>
                       {metrics.isLowStock ? (
                         <span className="mr-1.5 rounded-full bg-rose-500/10 px-1.5 py-0.5 text-[9px] font-bold text-rose-500">
-                          کسری
+                          {metrics.remainingTotalPackets === 0 ? 'ناموجود' : 'موجودی کم'}
                         </span>
                       ) : null}
                     </td>

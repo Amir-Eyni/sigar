@@ -15,6 +15,19 @@ export function enDigits(input: string): string {
 
 const numberFormatter = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
 
+/** Format an editable integer with Persian digits and thousands separators. */
+export function formatGroupedInputNumber(value: number): string {
+  return faNum(value);
+}
+
+/** Parse an integer entered with ASCII/Persian digits and optional group separators. */
+export function parseGroupedInputNumber(value: string): number | null {
+  const normalized = enDigits(value.trim()).replace(/[,\u066c\s]/g, '');
+  if (!/^\d+$/.test(normalized)) return null;
+  const parsed = Number(normalized);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
 /** 1250000 -> "۱٬۲۵۰٬۰۰۰" */
 export function faNum(value: number): string {
   if (!Number.isFinite(value)) return '۰';

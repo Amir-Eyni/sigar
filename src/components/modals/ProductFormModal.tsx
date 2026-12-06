@@ -49,6 +49,14 @@ export function ProductFormModal({ brand, onClose }: Props) {
           minBoxAlertThreshold: undefined,
         },
   );
+  const defaultPacketsPerBox =
+    brand && brand.packetsPerBox > 0 ? brand.packetsPerBox : 10;
+  const [packetsPerBoxInput, setPacketsPerBoxInput] = useState(() =>
+    brand && brand.packetsPerBox > 0 ? String(brand.packetsPerBox) : '',
+  );
+  const packetsPerBoxValue = packetsPerBoxInput
+    ? safeInt(packetsPerBoxInput, defaultPacketsPerBox, 50)
+    : defaultPacketsPerBox;
 
   const [autoPacket, setAutoPacket] = useState(() => {
     if (!brand) return true;
@@ -62,13 +70,13 @@ export function ProductFormModal({ brand, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const derived = useMemo(() => {
-    const packetsPerBox = Math.max(1, form.packetsPerBox);
+    const packetsPerBox = Math.max(1, packetsPerBoxValue);
     const profitPerBox = form.boxSellPrice - form.boxBuyPrice;
     const profitPerPack = form.packetSellPrice - form.packetBuyPrice;
     const margin =
       form.boxSellPrice > 0 ? ((form.boxSellPrice - form.boxBuyPrice) / form.boxSellPrice) * 100 : 0;
     return { packetsPerBox, profitPerBox, profitPerPack, margin };
-  }, [form]);
+  }, [form, packetsPerBoxValue]);
 
   const setField = <K extends keyof BrandInput>(field: K, value: BrandInput[K]) => {
     setForm((previous) => {
@@ -96,6 +104,7 @@ export function ProductFormModal({ brand, onClose }: Props) {
       barcodeBox: preset.barcodeBox ?? '',
       barcodePack: preset.barcodePack ?? '',
     }));
+    setPacketsPerBoxInput(String(preset.packetsPerBox));
     setAutoPacket(true);
     setError(null);
     notify(`قالب «${preset.name}» بارگذاری شد.`, 'info');
@@ -128,7 +137,7 @@ export function ProductFormModal({ brand, onClose }: Props) {
     const payload: BrandInput = {
       name,
       color: form.color,
-      packetsPerBox: Math.min(50, Math.max(1, safeInt(form.packetsPerBox, 10))),
+      packetsPerBox: Math.min(50, Math.max(1, packetsPerBoxValue)),
       boxBuyPrice: safeInt(form.boxBuyPrice, 0),
       boxSellPrice: safeInt(form.boxSellPrice, 0),
       packetBuyPrice: safeInt(form.packetBuyPrice, 0),
@@ -246,7 +255,10 @@ export function ProductFormModal({ brand, onClose }: Props) {
               <button
                 key={value}
                 type="button"
-                onClick={() => setField('packetsPerBox', value)}
+                onClick={() => {
+                  setPacketsPerBoxInput(String(value));
+                  setField('packetsPerBox', value);
+                }}
                 className={`h-9 min-w-[70px] rounded-xl border px-3 text-xs font-bold transition ${
                   form.packetsPerBox === value
                     ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-400'
@@ -257,15 +269,19 @@ export function ProductFormModal({ brand, onClose }: Props) {
               </button>
             ))}
             <input
-              type="number"
+              type="text"
               dir="ltr"
-              min={1}
-              max={50}
-              value={form.packetsPerBox}
-              onChange={(event) =>
-                setField('packetsPerBox', safeInt(event.target.value, 10, 50))
-              }
-              className="h-9 w-20 rounded-xl border border-slate-200 bg-white px-2 text-center text-xs outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950"
+              inputMode="numeric"
+              value={packetsPerBoxInput}
+              onChange={(event) => {
+                const entered = event.currentTarget.value.replace(/[^0-9۰-۹٠-٩]/g, '');
+                setPacketsPerBoxInput(entered);
+                setField(
+                  'packetsPerBox',
+                  entered ? safeInt(entered, defaultPacketsPerBox, 50) : defaultPacketsPerBox,
+                );
+              }}
+              className="h-9 w-20 rounded-xl border border-slate-200 bg-white px-2 text-center text-xs font-medium text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               aria-label="تعداد سفارشی پاکت در هر باکس"
             />
           </div>

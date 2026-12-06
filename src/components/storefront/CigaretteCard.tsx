@@ -46,6 +46,7 @@ export function CigaretteCard({
   onCharge,
 }: Props) {
   const theme = BRAND_THEMES[brand.color];
+  const outOfStock = metrics.remainingTotalPackets === 0;
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900">
@@ -62,7 +63,7 @@ export function CigaretteCard({
           {metrics.isLowStock ? (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold backdrop-blur">
               <AlertTriangle size={11} />
-              کسری موجودی
+              {outOfStock ? 'ناموجود' : 'موجودی کم'}
             </span>
           ) : null}
         </div>
@@ -144,7 +145,7 @@ export function CigaretteCard({
 
       {metrics.isLowStock ? (
         <div className="flex items-center justify-between gap-2 border-t border-rose-500/20 bg-rose-500/5 px-4 py-2">
-          <Badge tone="danger">هشدار کسری</Badge>
+          <Badge tone="danger">{outOfStock ? 'بدون موجودی' : 'موجودی کم'}</Badge>
           <span className="text-[10px] text-rose-500">کمتر از ۵ باکس باقی مانده است</span>
         </div>
       ) : null}

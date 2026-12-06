@@ -30,6 +30,7 @@ export function PosView() {
   const brands = useStore((s) => s.brands);
   const customers = useStore((s) => s.customers);
   const checkout = useStore((s) => s.checkout);
+  const openProduct = useUi((s) => s.openProduct);
 
   const [lines, setLines] = useState<CartLine[]>([]);
   const [manualCode, setManualCode] = useState('');
@@ -272,7 +273,18 @@ export function PosView() {
               <EmptyState
                 icon={ScanLine}
                 title="سبد خرید خالی است"
-                description="بارکد باکس یا پاکت را اسکن کنید یا از فهرست برندها انتخاب کنید تا به فاکتور اضافه شود."
+                description={
+                  brands.length > 0
+                    ? 'بارکد باکس یا پاکت را اسکن کنید یا از فهرست برندها انتخاب کنید تا به فاکتور اضافه شود.'
+                    : 'برای شروع فروش، ابتدا اولین محصول را به کاتالوگ اضافه کنید.'
+                }
+                action={
+                  brands.length === 0 ? (
+                    <Button size="sm" onClick={() => openProduct()}>
+                      افزودن اولین محصول
+                    </Button>
+                  ) : undefined
+                }
               />
             </div>
           ) : (

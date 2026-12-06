@@ -22,6 +22,7 @@ export function GlobalLedger() {
   const [brandId, setBrandId] = useState('all');
   const [type, setType] = useState<'all' | TxType>('all');
   const [query, setQuery] = useState('');
+  const hasAnyTransactions = brands.some((brand) => brand.transactions.length > 0);
 
   const { rows, totals } = useMemo(() => {
     const all = brands.flatMap((brand) =>
@@ -158,8 +159,12 @@ export function GlobalLedger() {
           <div className="p-4">
             <EmptyState
               icon={History}
-              title="تراکنشی مطابق فیلترها پیدا نشد"
-              description="فیلتر برند یا نوع عملیات را تغییر دهید."
+              title={hasAnyTransactions ? 'تراکنشی مطابق فیلترها پیدا نشد' : 'تراکنشی ثبت نشده است'}
+              description={
+                hasAnyTransactions
+                  ? 'فیلتر برند، نوع عملیات یا عبارت جستجو را تغییر دهید.'
+                  : 'پس از ثبت خرید یا فروش، سوابق در این بخش نمایش داده می‌شوند.'
+              }
             />
           </div>
         ) : (

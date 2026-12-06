@@ -97,8 +97,8 @@ export function BackupRestore() {
                 خروجی گرفتن (Export JSON)
               </h3>
               <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-                تمام برندها و تراکنش‌ها در یک فایل JSON ذخیره می‌شوند. این فایل برای انتقال به
-                دستگاه دیگر یا بازیابی بعدی استفاده می‌شود.
+                برندها، تراکنش‌ها، مشتریان و فاکتورها در یک فایل JSON ذخیره می‌شوند. فایل پشتیبان
+                به حساب خاصی محدود نیست؛ فقط فایل متعلق به حساب فعلی را بازیابی کنید.
               </p>
               <div className="mt-3 flex flex-wrap gap-1.5 text-[10px]">
                 <span className="rounded-full bg-slate-100 px-2 py-1 font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -142,11 +142,25 @@ export function BackupRestore() {
 
               <input
                 ref={fileInputRef}
+                aria-hidden="true"
+                tabIndex={-1}
                 type="file"
                 accept="application/json,.json"
-                className="mt-3 block w-full cursor-pointer rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-[11px] text-slate-500 file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-slate-200 file:px-3 file:py-1.5 file:text-[11px] file:font-bold file:text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400 dark:file:bg-slate-800 dark:file:text-slate-200"
+                className="hidden"
                 onChange={(event) => void handleFile(event.target.files?.[0])}
               />
+              <Button
+                className="mt-3"
+                size="sm"
+                variant="outline"
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                انتخاب فایل JSON
+              </Button>
+              <p className="mt-2 text-[10px] leading-5 text-amber-700 dark:text-amber-400">
+                بازیابی، تمام اطلاعات فعلی این حساب را با اطلاعات فایل جایگزین می‌کند.
+              </p>
 
               {busy ? (
                 <p className="mt-2 text-[11px] text-slate-500">در حال خواندن فایل…</p>
@@ -224,7 +238,7 @@ export function BackupRestore() {
                   </dd>
                 </div>
                 <div className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-950/40">
-                  <dt className="text-[10px] text-slate-500 dark:text-slate-400">حجم داده</dt>
+                  <dt className="text-[10px] text-slate-500 dark:text-slate-400">حجم نسخهٔ سازگاری</dt>
                   <dd className="mt-0.5 font-bold text-slate-700 dark:text-slate-300">
                     {faNum(Math.round(storageBytes / 1024))} کیلوبایت
                   </dd>
@@ -243,7 +257,7 @@ export function BackupRestore() {
                 </div>
               </dl>
               <p className="mt-2 text-[10px] leading-5 text-slate-400">
-                داده‌ها به‌صورت خودکار در LocalStorage همین مرورگر ذخیره می‌شوند.
+                داده‌های اصلی در IndexedDB مرورگر ذخیره می‌شوند؛ یک نسخهٔ سازگاری نیز در LocalStorage نگه‌داری می‌شود.
               </p>
             </div>
           </div>

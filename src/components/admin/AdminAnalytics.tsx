@@ -406,7 +406,7 @@ export function AdminAnalytics() {
           accent={(windowTotals ? windowTotals.profit : localAnalytics.totals.netRealizedProfitOrLoss) >= 0 ? 'emerald' : 'rose'}
         />
         <StatCard
-          title="هشدار کسری موجودی"
+          title="هشدار موجودی کم"
           value={`${faNum(localAnalytics.totals.lowStockCount)} برند`}
           sub="برندهای با کمتر از ۵ باکس موجود"
           icon={AlertTriangle}
@@ -509,33 +509,39 @@ export function AdminAnalytics() {
           </div>
 
           <div className="mt-5 h-64 w-full" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                layout="vertical"
-                data={brandRankingChartData}
-                margin={{ top: 5, right: 30, left: 40, bottom: 5 }}
-              >
-                <XAxis
-                  type="number"
-                  stroke="#94a3b8"
-                  fontSize={11}
-                  tickFormatter={(val) => `${(val / 1000000).toFixed(1)}M`}
-                />
-                <YAxis dataKey="name" type="category" stroke="#94a3b8" fontSize={11} width={110} />
-                <Tooltip
-                  formatter={(val: any) => [`${toman(Number(val))}`, 'سود خالص']}
-                  contentStyle={{
-                    backgroundColor: 'rgba(15, 23, 42, 0.9)',
-                    borderRadius: '12px',
-                    border: 'none',
-                    color: '#fff',
-                    direction: 'rtl',
-                    fontFamily: 'Vazirmatn, sans-serif',
-                  }}
-                />
-                <Bar dataKey="profit" fill="#8b5cf6" radius={[0, 6, 6, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {brandRankingChartData.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  layout="vertical"
+                  data={brandRankingChartData}
+                  margin={{ top: 5, right: 30, left: 40, bottom: 5 }}
+                >
+                  <XAxis
+                    type="number"
+                    stroke="#94a3b8"
+                    fontSize={11}
+                    tickFormatter={(val) => `${(val / 1000000).toFixed(1)}M`}
+                  />
+                  <YAxis dataKey="name" type="category" stroke="#94a3b8" fontSize={11} width={110} />
+                  <Tooltip
+                    formatter={(val: any) => [`${toman(Number(val))}`, 'سود خالص']}
+                    contentStyle={{
+                      backgroundColor: 'rgba(15, 23, 42, 0.9)',
+                      borderRadius: '12px',
+                      border: 'none',
+                      color: '#fff',
+                      direction: 'rtl',
+                      fontFamily: 'Vazirmatn, sans-serif',
+                    }}
+                  />
+                  <Bar dataKey="profit" fill="#8b5cf6" radius={[0, 6, 6, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex h-full items-center justify-center px-6 text-center text-xs text-slate-400">
+                پس از افزودن محصول و ثبت فروش، رتبه‌بندی سودآوری اینجا نمایش داده می‌شود.
+              </div>
+            )}
           </div>
         </div>
 

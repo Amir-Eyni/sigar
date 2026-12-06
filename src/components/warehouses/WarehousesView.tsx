@@ -28,6 +28,7 @@ import * as XLSX from 'xlsx';
 export function WarehousesView() {
   const { isAuthenticated } = useAuth();
   const notify = useUi((s) => s.notify);
+  const openProduct = useUi((s) => s.openProduct);
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
@@ -416,12 +417,17 @@ export function WarehousesView() {
                 onChange={(e) => setBrandId(e.target.value)}
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs font-medium text-slate-900 transition focus:border-rose-500 focus:bg-white focus:outline-none dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-100"
                 required
+                disabled={brands.length === 0}
               >
-                {brands.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
+                {brands.length === 0 ? (
+                  <option value="">ابتدا محصول سیگار اضافه کنید</option>
+                ) : (
+                  brands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -468,7 +474,14 @@ export function WarehousesView() {
             </div>
 
             <div className="flex items-center gap-1.5 font-bold">
-              {hasEnoughStock ? (
+              {!selectedBrand ? (
+                <span className="flex flex-wrap items-center gap-2 text-slate-500 dark:text-slate-400">
+                  برای صدور حواله ابتدا محصول سیگار اضافه کنید.
+                  <Button type="button" size="sm" variant="outline" onClick={() => openProduct()}>
+                    افزودن محصول
+                  </Button>
+                </span>
+              ) : hasEnoughStock ? (
                 <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 size={15} />
                   موجودی کافی است ({faNum(requestedPackets)} پاکت کسر خواهد شد)
@@ -594,6 +607,8 @@ export function WarehousesView() {
                 type="button"
                 onClick={() => setShowWhModal(false)}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+                aria-label="بستن فرم انبار"
+                title="بستن"
               >
                 <X size={16} />
               </button>
