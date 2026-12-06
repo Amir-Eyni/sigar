@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { LogIn, User, Lock, Wifi, WifiOff, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { Button } from '../ui/Button';
+import { useUi } from '../../store/useUi';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -10,6 +11,7 @@ interface LoginModalProps {
 
 export function LoginModal({ isOpen, onClose }: LoginModalProps) {
   const { user, isAuthenticated, login, logout, isLoading, error } = useAuth();
+  const openLogoutConfirm = useUi((s) => s.openLogoutConfirm);
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('admin123');
   const [localErr, setLocalErr] = useState<string | null>(null);
@@ -83,8 +85,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
               <Button
                 variant="danger"
                 onClick={() => {
-                  logout();
-                  onClose();
+                  openLogoutConfirm();
                 }}
               >
                 خروج از حساب

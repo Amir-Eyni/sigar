@@ -4,6 +4,10 @@ import { ProductFormModal } from './ProductFormModal';
 import { TransactionModal } from './TransactionModal';
 import { LoginModal } from './LoginModal';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { useAuth } from '../../lib/auth';
+import { buildBackup } from '../../lib/backup';
+import { downloadJson } from '../../lib/format';
+import { todayJalali } from '../../lib/persianDate';
 
 export function ModalHost() {
   const modal = useUi((s) => s.modal);
@@ -11,9 +15,12 @@ export function ModalHost() {
   const notify = useUi((s) => s.notify);
 
   const brands = useStore((s) => s.brands);
+  const customers = useStore((s) => s.customers);
+  const invoices = useStore((s) => s.invoices);
+  const invoiceSeq = useStore((s) => s.invoiceSeq);
   const deleteBrand = useStore((s) => s.deleteBrand);
   const deleteTransaction = useStore((s) => s.deleteTransaction);
-  const resetSample = useStore((s) => s.resetSample);
+  const logout = useAuth((s) => s.logout);
 
   if (modal.kind === 'none') return null;
 
@@ -46,6 +53,33 @@ export function ModalHost() {
 
   if (modal.kind === 'login') {
     return <LoginModal isOpen onClose={closeModal} />;
+  }
+
+  if (modal.kind === 'logoutConfirm') {
+    const hasLocalData =
+      brands.length > 0 || customers.length > 0 || invoices.length > 0;
+    return (
+      <ConfirmDialog
+        open
+        onClose={closeModal}
+        title="تأیید خروج از حساب"
+        description={
+          hasLocalData
+            ? 'اطلاعات ذخیره‌نشده روی سرور از بین می‌رود، ادامه می‌دهید؟ پیش از خروج می‌توانید پشتیبان JSON دریافت کنید.'
+            : 'آیا می‌خواهید از حساب جاری خارج شوید؟'
+        }
+        confirmLabel={hasLocalData ? 'دریافت پشتیبان و خروج' : 'خروج'}
+        cancelLabel="انصراف"
+        onConfirm={() => {
+          if (hasLocalData) {
+            const payload = buildBackup(brands, customers, invoices, invoiceSeq);
+            downloadJson(`sigar-backup-${todayJalali().replace(/\//g, '-')}.json`, payload);
+          }
+          closeModal();
+          window.setTimeout(() => logout(), 100);
+        }}
+      />
+    );
   }
 
   if (modal.kind === 'deleteBrand') {
@@ -84,22 +118,5 @@ export function ModalHost() {
     );
   }
 
-  return (
-    <ConfirmDialog
-      open
-      onClose={closeModal}
-      title="بازنشانی به داده‌های نمونه"
-      description="تمام برندها و تراکنش‌های فعلی حذف و داده‌های نمونه اولیه بازگردانی می‌شود. توصیه می‌شود ابتدا خروجی پشتیبان بگیرید."
-      confirmLabel="بازنشانی"
-      onConfirm={async () => {
-        closeModal();
-        try {
-          await resetSample();
-          notify('داده‌ها با موفقیت به نمونه اولیه بازنشانی شد.', 'success');
-        } catch (err: any) {
-          notify(err?.message || 'خطا در بازنشانی داده‌ها', 'error');
-        }
-      }}
-    />
-  );
+  return null;
 }

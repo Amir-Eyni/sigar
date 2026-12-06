@@ -46,12 +46,12 @@ export function StorefrontView({ mode }: { mode: 'grid' | 'table' }) {
           {brands.length === 0 ? (
             <EmptyState
               icon={PlusCircle}
-              title="کاتالوگ برندها خالی است"
-              description="با افزودن اولین برند، موجودی، سود هر باکس و پاکت و داشبورد اختصاصی آن ساخته می‌شود."
+              title="هنوز محصولی ندارید"
+              description="برای شروع، اولین محصول سیگار را اضافه کنید تا موجودی و فروش آن را مدیریت کنید."
               action={
                 <Button size="sm" onClick={() => openProduct()}>
                   <PlusCircle size={14} />
-                  افزودن سیگار جدید
+                  افزودن اولین محصول
                 </Button>
               }
             />

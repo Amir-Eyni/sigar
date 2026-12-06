@@ -12,52 +12,20 @@ import type {
   UserRole,
   ViewState,
 } from '../types';
-import { cloneSampleBrands, newId } from '../lib/sampleData';
-import { parseBackup } from '../lib/backup';
+import { newId } from '../lib/sampleData';
 import { availablePackets } from '../lib/calculations';
 import { nowTime, todayJalali } from '../lib/persianDate';
 import {
+  clearPersistedState,
   flushSave,
   loadPersistedState,
   scheduleSave,
   type PersistedState,
 } from '../db/persistence';
-import { brandsApi, customersApi, invoicesApi, transactionsApi, getToken } from '../api';
+import { brandsApi, customersApi, invoicesApi, transactionsApi, getToken, getStoredUser } from '../api';
 
 const STORAGE_KEY = 'sigar:state:v1';
-
-interface PersistedStateSync {
-  brands: Brand[];
-  customers: Customer[];
-  invoices: Invoice[];
-  invoiceSeq: number;
-  theme: AppTheme;
-  sidebarCollapsed: boolean;
-}
-
-/** Synchronous best-effort read so first paint still shows real data. */
-function readStoredSync(): Partial<PersistedStateSync> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed.brands) || parsed.brands.length === 0) return {};
-    const { brands, customers, invoices, invoiceSeq } = parseBackup(raw);
-    return {
-      brands,
-      customers,
-      invoices,
-      invoiceSeq,
-      theme: parsed.theme === 'light' ? 'light' : 'dark',
-      sidebarCollapsed: Boolean(parsed.sidebarCollapsed),
-    };
-  } catch {
-    return {};
-  }
-}
-
-const stored = readStoredSync();
+const ACTIVE_TENANT_KEY = 'sigar:active:tenant';
 
 export interface Store {
   brands: Brand[];
@@ -99,7 +67,7 @@ export interface Store {
     invoices?: Invoice[],
     invoiceSeq?: number,
   ) => void;
-  resetSample: () => Promise<void> | void;
+  resetWorkspace: () => Promise<void>;
 
   /* ---- Phase 2: customers, invoices, POS ---- */
   addCustomer: (input: Omit<Customer, 'id' | 'payments'>) => string;
@@ -139,13 +107,13 @@ function collectState(s: Store): PersistedState {
 }
 
 export const useStore = create<Store>((set, get) => ({
-  brands: stored.brands ?? cloneSampleBrands(),
-  customers: stored.customers ?? [],
-  invoices: stored.invoices ?? [],
-  invoiceSeq: stored.invoiceSeq ?? 0,
-  theme: stored.theme ?? 'dark',
+  brands: [],
+  customers: [],
+  invoices: [],
+  invoiceSeq: 0,
+  theme: 'dark',
   userRole: 'ADMIN',
-  sidebarCollapsed: stored.sidebarCollapsed ?? false,
+  sidebarCollapsed: false,
   view: { name: 'overview_grid' },
   hydrated: false,
 
@@ -217,22 +185,19 @@ export const useStore = create<Store>((set, get) => ({
       view: { name: 'overview_grid' },
     }),
 
-  resetSample: async () => {
-    const sampleBrands = cloneSampleBrands();
+  resetWorkspace: async () => {
     set({
-      brands: sampleBrands,
+      brands: [],
       customers: [],
       invoices: [],
       invoiceSeq: 0,
       view: { name: 'overview_grid' },
+      hydrated: false,
     });
-    flushSave();
-
     try {
-      await brandsApi.resetSample();
-      await get().syncWithBackend?.();
-    } catch (err) {
-      console.warn('Backend reset skipped or offline, Dexie reset successfully:', err);
+      await clearPersistedState();
+    } finally {
+      set({ hydrated: true });
     }
   },
 
@@ -489,16 +454,25 @@ export const useStore = create<Store>((set, get) => ({
 
       const maxInvoiceSeq = invoices.reduce((max, i) => Math.max(max, i.invoiceNumber), 0);
 
-      set((s) => ({
-        brands: brands.length > 0 ? brands : s.brands,
-        customers: backendCustomers.length > 0 ? customers : s.customers,
-        invoices: invoices.length > 0 ? invoices : s.invoices,
-        invoiceSeq: Math.max(s.invoiceSeq, maxInvoiceSeq),
-      }));
+      const state = get();
+      const backendIsEmpty =
+        backendBrands.length === 0 &&
+        backendCustomers.length === 0 &&
+        backendInvoices.length === 0 &&
+        backendTxs.length === 0;
+
+      // Pull-only sync must not erase unsent local mutations for the same tenant.
+      // Tenant changes and logout have already reset the workspace, so an empty
+      // backend and an empty local state remains empty.
+      if (backendIsEmpty && (state.brands.length > 0 || state.customers.length > 0 || state.invoices.length > 0)) {
+        return { ok: true };
+      }
+
+      set({ brands, customers, invoices, invoiceSeq: maxInvoiceSeq });
 
       return { ok: true };
     } catch (err: any) {
-      console.warn('Backend sync failed, using offline Dexie cache:', err);
+      console.warn('Backend sync failed, retaining the current tenant workspace:', err);
       return { ok: false, error: err.message };
     }
   },
@@ -514,6 +488,24 @@ let hydrated = false;
 export async function hydrateStore(): Promise<void> {
   if (hydrated) return;
   hydrated = true;
+  const storedUser = getStoredUser();
+  const token = getToken();
+  const activeTenant = typeof window !== 'undefined'
+    ? window.localStorage.getItem(ACTIVE_TENANT_KEY)
+    : null;
+
+  if (!token || !storedUser || !activeTenant || activeTenant !== storedUser.tenantId) {
+    useStore.setState({
+      brands: [],
+      customers: [],
+      invoices: [],
+      invoiceSeq: 0,
+      view: { name: 'overview_grid' },
+      hydrated: true,
+    });
+    return;
+  }
+
   try {
     const persisted = await loadPersistedState();
     if (!persisted) {

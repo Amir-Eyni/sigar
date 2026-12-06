@@ -9,6 +9,21 @@ import {
 } from '../api';
 import { useStore } from '../store/useStore';
 
+const ACTIVE_TENANT_KEY = 'sigar:active:tenant';
+let authRequestSequence = 0;
+
+export function getActiveTenantId(): string | null {
+  if (typeof window === 'undefined') return null;
+  return window.localStorage.getItem(ACTIVE_TENANT_KEY);
+}
+
+export function shouldResetForTenantChange(
+  previousTenantId: string | null | undefined,
+  nextTenantId: string,
+): boolean {
+  return !previousTenantId || previousTenantId !== nextTenantId;
+}
+
 interface AuthState {
   user: AuthUser | null;
   token: string | null;
@@ -42,10 +57,17 @@ export const useAuth = create<AuthState>((set, get) => ({
   error: null,
 
   login: async (username, pass) => {
+    const requestSequence = ++authRequestSequence;
     set({ isLoading: true, error: null });
     try {
       const res = await authApi.login(username.trim(), pass);
+      if (requestSequence !== authRequestSequence) return false;
+      const previousTenantId = getActiveTenantId() || getStoredUser()?.tenantId;
+      if (shouldResetForTenantChange(previousTenantId, res.user.tenantId)) {
+        await useStore.getState().resetWorkspace();
+      }
       setAuthSession(res.access_token, res.user);
+      window.localStorage.setItem(ACTIVE_TENANT_KEY, res.user.tenantId);
       set({
         user: res.user,
         token: res.access_token,
@@ -65,10 +87,14 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   register: async (username, pass, role) => {
+    const requestSequence = ++authRequestSequence;
     set({ isLoading: true, error: null });
     try {
       const res = await authApi.register(username.trim(), pass, role);
+      if (requestSequence !== authRequestSequence) return false;
+      await useStore.getState().resetWorkspace();
       setAuthSession(res.access_token, res.user);
+      window.localStorage.setItem(ACTIVE_TENANT_KEY, res.user.tenantId);
       set({
         user: res.user,
         token: res.access_token,
@@ -86,7 +112,9 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   logout: () => {
+    ++authRequestSequence;
     clearAuthSession();
+    void useStore.getState().resetWorkspace();
     set({
       user: null,
       token: null,
@@ -114,6 +142,7 @@ export const useAuth = create<AuthState>((set, get) => ({
       // while a network failure keeps the offline session intact.
       if (err?.status === 401 || err?.status === 403) {
         clearAuthSession();
+        void useStore.getState().resetWorkspace();
         set({ user: null, token: null, isAuthenticated: false });
       }
     }
@@ -121,3 +150,32 @@ export const useAuth = create<AuthState>((set, get) => ({
 
   clearError: () => set({ error: null }),
 }));
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (
+      event.key === 'sigar:jwt:token' ||
+      event.key === 'sigar:jwt:user' ||
+      event.key === ACTIVE_TENANT_KEY
+    ) {
+      const token = getToken();
+      const storedUser = getStoredUser();
+      if (!token || !storedUser) {
+        ++authRequestSequence;
+        void useStore.getState().resetWorkspace();
+        useAuth.setState({
+          user: null,
+          token: null,
+          isAuthenticated: false,
+        });
+        return;
+      }
+
+      const activeTenant = getActiveTenantId();
+      if (!activeTenant || activeTenant !== storedUser.tenantId) {
+        ++authRequestSequence;
+        void useStore.getState().resetWorkspace();
+      }
+    }
+  });
+}

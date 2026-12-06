@@ -57,7 +57,7 @@ export class AuthService {
     };
   }
 
-  async register(registerDto: { username: string; password: string; role?: string; tenantId?: string }) {
+  async register(registerDto: { username: string; password: string; role?: string }) {
     const username = (registerDto.username || '').trim();
     const password = registerDto.password || '';
 
@@ -82,48 +82,63 @@ export class AuthService {
     if (existing) {
       throw new ConflictException('این نام کاربری قبلاً ثبت شده است');
     }
-    let tenantId = registerDto.tenantId;
-    if (!tenantId) {
-      const defaultTenant = await this.prisma.tenant.findFirst();
-      if (!defaultTenant) {
-        const newTenant = await this.prisma.tenant.create({
-          data: { name: 'فروشگاه اصلی' },
-        });
-        tenantId = newTenant.id;
-      } else {
-        tenantId = defaultTenant.id;
-      }
-    }
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    const user = await this.prisma.user.create({
-      data: {
-        username,
-        passwordHash,
-        role,
-        tenantId,
-      },
-      select: {
-        id: true,
-        username: true,
-        role: true,
-        tenantId: true,
-        createdAt: true,
-      },
-    });
+    try {
+      // Every new account gets its own isolated tenant (store) that starts
+      // completely empty: no brands, customers or invoices from other accounts.
+      const user = await this.prisma.$transaction(async (tx) => {
+        const tenant = await tx.tenant.create({
+          data: { name: `فروشگاه ${username}` },
+        });
 
-    const payload = {
-      sub: user.id,
-      username: user.username,
-      role: user.role,
-      tenantId: user.tenantId,
-    };
+        // A default warehouse is structural (not inventory), so purchasing and
+        // stock transfers work from day one. It contains no products.
+        await tx.warehouse.create({
+          data: {
+            tenantId: tenant.id,
+            name: 'انبار اصلی',
+            code: 'MAIN',
+            isDefault: true,
+            isActive: true,
+          },
+        });
 
-    return {
-      access_token: this.jwtService.sign(payload),
-      user,
-    };
+        return tx.user.create({
+          data: {
+            username,
+            passwordHash,
+            role,
+            tenantId: tenant.id,
+          },
+          select: {
+            id: true,
+            username: true,
+            role: true,
+            tenantId: true,
+            createdAt: true,
+          },
+        });
+      });
+
+      const payload = {
+        sub: user.id,
+        username: user.username,
+        role: user.role,
+        tenantId: user.tenantId,
+      };
+
+      return {
+        access_token: this.jwtService.sign(payload),
+        user,
+      };
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        throw new ConflictException('این نام کاربری قبلاً ثبت شده است');
+      }
+      throw err;
+    }
   }
 }

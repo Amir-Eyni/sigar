@@ -8,7 +8,7 @@ export type ModalState =
   | { kind: 'deleteBrand'; brandId: string }
   | { kind: 'deleteTx'; brandId: string; txId: string }
   | { kind: 'login' }
-  | { kind: 'reset' };
+  | { kind: 'logoutConfirm' };
 
 export interface Toast {
   id: number;
@@ -25,7 +25,6 @@ interface UiStore {
   openTransaction: (brandId: string, type: TxType) => void;
   confirmDeleteBrand: (brandId: string) => void;
   confirmDeleteTx: (brandId: string, txId: string) => void;
-  confirmReset: () => void;
   openLogin: () => void;
   closeModal: () => void;
 
@@ -33,6 +32,7 @@ interface UiStore {
 
   notify: (message: string, tone?: Toast['tone']) => void;
   dismissToast: (id: number) => void;
+  openLogoutConfirm: () => void;
 }
 
 let toastId = 0;
@@ -47,8 +47,8 @@ export const useUi = create<UiStore>((set) => ({
     set({ modal: { kind: 'transaction', brandId, type } }),
   confirmDeleteBrand: (brandId) => set({ modal: { kind: 'deleteBrand', brandId } }),
   confirmDeleteTx: (brandId, txId) => set({ modal: { kind: 'deleteTx', brandId, txId } }),
-  confirmReset: () => set({ modal: { kind: 'reset' } }),
   openLogin: () => set({ modal: { kind: 'login' } }),
+  openLogoutConfirm: () => set({ modal: { kind: 'logoutConfirm' } }),
   closeModal: () => set({ modal: { kind: 'none' } }),
 
   setMobileNav: (open) => set({ mobileNavOpen: open }),

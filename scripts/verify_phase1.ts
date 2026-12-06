@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { getBrandMetrics, getPortfolioMetrics, availablePackets, salePacketsNeeded, marginPercent } from '../src/lib/calculations.ts';
-import { SAMPLE_BRANDS } from '../src/lib/sampleData.ts';
+import { TEST_BRANDS as SAMPLE_BRANDS } from './test-fixtures.ts';
 import { buildBackup, parseBackup } from '../src/lib/backup.ts';
 import { formatJalali, dateTimeKey, normalizeDate, normalizeTime } from '../src/lib/persianDate.ts';
 import { enDigits } from '../src/lib/format.ts';

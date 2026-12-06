@@ -209,3 +209,35 @@ export function flushSave(): void {
   pending = null;
   if (next) void savePersistedState(next).catch(() => undefined);
 }
+
+/** Cancels a scheduled write without persisting any snapshot. */
+export function cancelPendingPersistence(): void {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  pending = null;
+}
+
+/** Clears the entire local workspace and removes the legacy localStorage snapshot. */
+export async function clearPersistedState(): Promise<void> {
+  cancelPendingPersistence();
+  await db.transaction(
+    'rw',
+    [db.brands, db.transactions, db.customers, db.invoices, db.meta],
+    async () => {
+      await Promise.all([
+        db.brands.clear(),
+        db.transactions.clear(),
+        db.customers.clear(),
+        db.invoices.clear(),
+        db.meta.clear(),
+      ]);
+    },
+  );
+
+  if (typeof window !== 'undefined') {
+    window.localStorage.removeItem(LS_KEY);
+    window.localStorage.removeItem('sigar:state:v1');
+  }
+}

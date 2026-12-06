@@ -47,6 +47,7 @@ export function clearAuthSession(): void {
   if (typeof window === 'undefined') return;
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  localStorage.removeItem('sigar:active:tenant');
 }
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -127,10 +128,6 @@ export const brandsApi = {
     request<any>('/brands/bulk-prices', {
       method: 'PATCH',
       body: JSON.stringify({ updates }),
-    }),
-  resetSample: async () =>
-    request<{ ok: boolean; message: string }>('/brands/reset-sample', {
-      method: 'POST',
     }),
 };
 

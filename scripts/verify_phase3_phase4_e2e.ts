@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { SAMPLE_BRANDS } from '../src/lib/sampleData';
 import {
   availablePackets,
   getBrandMetrics,

@@ -12,7 +12,6 @@ import {
   Pencil,
   PlusCircle,
   ReceiptText,
-  RotateCcw,
   ScanLine,
   Sun,
   Users,
@@ -67,8 +66,6 @@ export function Sidebar() {
   const mobileNavOpen = useUi((s) => s.mobileNavOpen);
   const setMobileNav = useUi((s) => s.setMobileNav);
   const openProduct = useUi((s) => s.openProduct);
-  const confirmReset = useUi((s) => s.confirmReset);
-
   const visibleMainItems = useMemo(
     () => MAIN_ITEMS.filter((item) => !item.roles || item.roles.includes(userRole)),
     [userRole],
@@ -253,15 +250,6 @@ export function Sidebar() {
               className="grid h-9 flex-1 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 lg:flex-none lg:w-9 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
             >
               {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-            </button>
-            <button
-              type="button"
-              onClick={confirmReset}
-              title="بازنشانی به داده‌های نمونه"
-              aria-label="بازنشانی به داده‌های نمونه"
-              className="grid h-9 flex-1 place-items-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 lg:flex-none lg:w-9 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-            >
-              <RotateCcw size={15} />
             </button>
             <button
               type="button"

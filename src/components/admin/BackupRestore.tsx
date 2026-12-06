@@ -4,7 +4,6 @@ import {
   Archive,
   Download,
   FileJson,
-  RotateCcw,
   ShieldCheck,
   Upload,
 } from 'lucide-react';
@@ -32,8 +31,6 @@ export function BackupRestore() {
   const invoiceSeq = useStore((s) => s.invoiceSeq);
   const replaceAll = useStore((s) => s.replaceAll);
   const notify = useUi((s) => s.notify);
-  const confirmReset = useUi((s) => s.confirmReset);
-
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -209,28 +206,6 @@ export function BackupRestore() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Reset */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-500/10 text-rose-500">
-              <RotateCcw size={18} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                بازنشانی به داده‌های نمونه
-              </h3>
-              <p className="mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-                تمام برندها و تراکنش‌های فعلی حذف و داده‌های نمونه اولیه بازگردانی می‌شوند. پیش از
-                این کار خروجی پشتیبان بگیرید.
-              </p>
-              <Button className="mt-4" size="sm" variant="danger" onClick={confirmReset}>
-                <RotateCcw size={14} />
-                بازنشانی داده‌ها
-              </Button>
-            </div>
-          </div>
-        </section>
-
         {/* Storage */}
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-start gap-3">

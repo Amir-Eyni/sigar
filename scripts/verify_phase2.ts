@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolveBarcode } from '../src/lib/barcode.ts';
 import { getCustomerDebt, invoiceOutstanding, availablePackets, getBrandMetrics } from '../src/lib/calculations.ts';
-import { SAMPLE_BRANDS } from '../src/lib/sampleData.ts';
+import { TEST_BRANDS as SAMPLE_BRANDS } from './test-fixtures.ts';
 import * as XLSX from 'xlsx';
 import type { Brand, Customer, Invoice } from '../src/types.ts';
 

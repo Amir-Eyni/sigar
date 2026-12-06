@@ -52,15 +52,14 @@ export function safeInt(value: unknown, fallback = 0, max = 1_000_000_000_000): 
 }
 
 export function downloadJson(filename: string, data: unknown): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], {
-    type: 'application/json;charset=utf-8',
-  });
-  const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
-  anchor.href = url;
+  anchor.style.display = 'none';
+  const json = JSON.stringify(data, null, 2);
+  anchor.href = `data:application/json;charset=utf-8,${encodeURIComponent(json)}`;
   anchor.download = filename;
   document.body.appendChild(anchor);
   anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => {
+    anchor.remove();
+  }, 100);
 }
