@@ -264,18 +264,6 @@ export function AuthScreen() {
                   همین حالا ثبت‌نام کنید
                 </button>
               </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUsername('admin');
-                    setPassword('admin123');
-                  }}
-                  className="rounded-lg border border-purple-500/20 bg-purple-500/10 px-2 py-1 text-[10px] font-bold text-purple-300 hover:bg-purple-500/20"
-                >
-                  نمونه مدیر: admin / admin123
-                </button>
-              </div>
             </div>
           ) : (
             <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-5 text-slate-500">
