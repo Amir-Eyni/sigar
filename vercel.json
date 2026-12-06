@@ -1,8 +1,26 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm install --no-audit --no-fund && npm --prefix backend install --no-audit --no-fund",
+  "buildCommand": "npm --prefix backend run prisma:generate:pg && node backend/scripts/deploy-setup.js && npm --prefix backend run build && npm run build",
+  "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/api/v1",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/api/v1/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "backend/dist/generated/**"
+    }
+  }
 }

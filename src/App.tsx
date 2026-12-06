@@ -13,6 +13,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { ToastHost } from './components/ui/ToastHost';
 import { ModalHost } from './components/modals/ModalHost';
+import { AuthScreen } from './components/auth/AuthScreen';
 import { useStore, hydrateStore } from './store/useStore';
 import { useAuth } from './lib/auth';
 
@@ -21,6 +22,7 @@ export default function App() {
   const theme = useStore((s) => s.theme);
   const userRole = useStore((s) => s.userRole);
   const collapsed = useStore((s) => s.sidebarCollapsed);
+  const isAuthenticated = useAuth((s) => s.isAuthenticated);
 
   useEffect(() => {
     void hydrateStore().then(() => {
@@ -91,13 +93,19 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors duration-200 dark:bg-slate-950 dark:text-slate-100">
-      <Sidebar />
-      <div className={`transition-all duration-200 ${collapsed ? 'lg:mr-20' : 'lg:mr-72'}`}>
-        <Header />
-        <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
-          {renderView()}
-        </main>
-      </div>
+      {isAuthenticated ? (
+        <>
+          <Sidebar />
+          <div className={`transition-all duration-200 ${collapsed ? 'lg:mr-20' : 'lg:mr-72'}`}>
+            <Header />
+            <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
+              {renderView()}
+            </main>
+          </div>
+        </>
+      ) : (
+        <AuthScreen />
+      )}
       <ModalHost />
       <ToastHost />
     </div>

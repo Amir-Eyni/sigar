@@ -9,6 +9,8 @@ backend/dist/
 # Environment & Secrets
 .env
 .env.local
+.env.*
+!.env.example
 backend/.env
 
 # Local SQLite database
@@ -23,3 +25,4 @@ Thumbs.db
 # Generated Prisma & TS cache
 backend/src/generated/
 *.tsbuildinfo
+.vercel

@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards, Request } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards, Request } from '@nestjs/common';
 import { AnalyticsService } from './analytics.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -29,7 +29,7 @@ export class AnalyticsController {
 
   @Roles('ADMIN')
   @Get('bi-overview')
-  async getBiOverview(@Request() req: any) {
-    return this.analyticsService.getBiOverview(req.user.tenantId);
+  async getBiOverview(@Request() req: any, @Query('days') days?: string) {
+    return this.analyticsService.getBiOverview(req.user.tenantId, Number(days) || 30);
   }
 }

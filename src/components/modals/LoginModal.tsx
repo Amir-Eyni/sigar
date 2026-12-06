@@ -43,7 +43,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
                 {isAuthenticated ? 'حساب کاربری سرور' : 'ورود به سامانه آنلاین'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                فاز ۳: اتصال به پایگاه‌داده و سرویس ابری NestJS
+                مدیریت حساب کاربری و اتصال امن به سرور
               </p>
             </div>
           </div>
@@ -168,7 +168,7 @@ export function LoginModal({ isOpen, onClose }: LoginModalProps) {
 
             <div className="flex items-center justify-between pt-2">
               <Button type="button" variant="outline" onClick={onClose}>
-                انصراف (حالت آفلاین)
+                بستن
               </Button>
               <Button type="submit" disabled={isLoading} className="gap-1.5">
                 <LogIn size={16} />

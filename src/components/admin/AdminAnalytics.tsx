@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -38,6 +38,7 @@ import { biAnalyticsApi } from '../../api';
 import { getBrandMetrics, getPortfolioMetrics, marginPercent } from '../../lib/calculations';
 import { BRAND_THEMES } from '../../lib/constants';
 import { compactToman, faNum, percent, toman } from '../../lib/format';
+import { daysAgoJalali, formatJalali } from '../../lib/persianDate';
 import { StatCard } from '../ui/StatCard';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -45,6 +46,12 @@ import type { BiOverviewData } from '../../types';
 import * as XLSX from 'xlsx';
 
 const PIE_COLORS = ['#10b981', '#3b82f6', '#f43f5e', '#f59e0b', '#8b5cf6', '#06b6d4'];
+
+/** Chart axes are narrow, so drop the Latin parenthetical from brand names. */
+function compactBrandName(name: string): string {
+  const cleaned = name.replace(/\s*\([^)]*\)\s*/g, '').trim() || name;
+  return cleaned.length > 18 ? `${cleaned.slice(0, 18)}...` : cleaned;
+}
 
 export function AdminAnalytics() {
   const brands = useStore((s) => s.brands);
@@ -57,18 +64,25 @@ export function AdminAnalytics() {
   const [biData, setBiData] = useState<BiOverviewData | null>(null);
   const [loading, setLoading] = useState(false);
   const [daysFilter, setDaysFilter] = useState(30);
+  const requestSeq = useRef(0);
 
   // Fetch from BI API when online
   const loadBiOverview = async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      requestSeq.current += 1;
+      setBiData(null);
+      return;
+    }
+    const seq = ++requestSeq.current;
     setLoading(true);
     try {
       const data = await biAnalyticsApi.getOverview(daysFilter);
-      setBiData(data);
+      if (requestSeq.current === seq) setBiData(data);
     } catch (err: any) {
       console.warn('BI Overview API error, falling back to local calculation:', err);
+      if (requestSeq.current === seq) setBiData(null);
     } finally {
-      setLoading(false);
+      if (requestSeq.current === seq) setLoading(false);
     }
   };
 
@@ -84,11 +98,13 @@ export function AdminAnalytics() {
       (a, b) => b.metrics.netRealizedProfitOrLoss - a.metrics.netRealizedProfitOrLoss,
     );
 
-    // Build daily series from brand transactions
+    // Build daily series from brand transactions (only the selected window)
+    const cutoffDate = daysAgoJalali(daysFilter);
     const dateMap = new Map<string, { date: string; revenue: number; profit: number }>();
     for (const b of brands) {
       for (const t of b.transactions) {
         if (t.type === 'box_sale' || t.type === 'pack_sale') {
+          if (t.date < cutoffDate) continue;
           if (!dateMap.has(t.date)) {
             dateMap.set(t.date, { date: t.date, revenue: 0, profit: 0 });
           }
@@ -104,20 +120,36 @@ export function AdminAnalytics() {
       a.date.localeCompare(b.date),
     );
 
-    // ABC Classification
-    const totalProfit = sorted.reduce(
-      (sum, r) => sum + Math.max(0, r.metrics.netRealizedProfitOrLoss),
-      0,
-    ) || 1;
+    // ABC Classification (cumulative profit share, same rules as the API)
+    const totalProfit =
+      sorted.reduce((sum, r) => sum + Math.max(0, r.metrics.netRealizedProfitOrLoss), 0) || 1;
     let runningSum = 0;
-    const abc = sorted.map((row) => {
+    const abc = sorted.map((row, index) => {
       const p = Math.max(0, row.metrics.netRealizedProfitOrLoss);
+      const shareOfTotal = Math.round((p / totalProfit) * 100);
       runningSum += p;
-      const share = Math.round((runningSum / totalProfit) * 100);
+      const cumulativeShare = Math.round((runningSum / totalProfit) * 100);
       let category: 'A' | 'B' | 'C' = 'A';
-      if (share > 90) category = 'C';
-      else if (share > 70) category = 'B';
-      return { ...row, category };
+      if (index > 0) {
+        if (cumulativeShare > 90) category = 'C';
+        else if (cumulativeShare > 70) category = 'B';
+      }
+      return {
+        ...row,
+        revenue: row.metrics.totalSalesRevenue,
+        profit: row.metrics.netRealizedProfitOrLoss,
+        marginPercent:
+          row.metrics.totalSalesRevenue > 0
+            ? Math.round(
+                (row.metrics.netRealizedProfitOrLoss / row.metrics.totalSalesRevenue) * 100,
+              )
+            : 0,
+        soldBoxes: row.metrics.boxesSold,
+        soldPacks: row.metrics.packetsSold,
+        shareOfTotal,
+        cumulativeShare,
+        category,
+      };
     });
 
     return {
@@ -132,7 +164,33 @@ export function AdminAnalytics() {
         .sort((a, b) => a.metrics.remainingFullBoxes - b.metrics.remainingFullBoxes),
       deadStock: list.filter((row) => row.metrics.boxesSold + row.metrics.packetsSold === 0),
     };
-  }, [brands]);
+  }, [brands, daysFilter]);
+
+  // Window totals derived from the server data (falls back to local numbers
+  // when the API is unavailable) so the KPI cards follow the time filter.
+  const windowTotals = useMemo(() => {
+    if (!biData) return null;
+    const rows = biData.abcClassification;
+    const revenue = rows.reduce((sum, row) => sum + row.revenue, 0);
+    const profit = rows.reduce((sum, row) => sum + row.profit, 0);
+    return {
+      revenue,
+      profit,
+      cost: revenue - profit,
+      margin: revenue > 0 ? (profit / revenue) * 100 : 0,
+    };
+  }, [biData]);
+
+  const hasAbcSales = useMemo(() => {
+    const rows: any[] = biData?.abcClassification?.length
+      ? biData.abcClassification
+      : localAnalytics.abc;
+    return rows.some(
+      (b) =>
+        (b.revenue ?? b.metrics?.totalSalesRevenue ?? 0) !== 0 ||
+        (b.profit ?? b.metrics?.netRealizedProfitOrLoss ?? 0) !== 0,
+    );
+  }, [biData, localAnalytics.abc]);
 
   // Chart data: prefer BI server data, fallback to local
   const timeSeriesData = useMemo(() => {
@@ -145,30 +203,31 @@ export function AdminAnalytics() {
   const brandRankingChartData = useMemo(() => {
     if (biData?.abcClassification && biData.abcClassification.length > 0) {
       return biData.abcClassification.map((b) => ({
-        name: b.brandName.length > 18 ? `${b.brandName.slice(0, 18)}...` : b.brandName,
+        name: compactBrandName(b.brandName),
         profit: b.profit,
         revenue: b.revenue,
         margin: b.marginPercent,
         category: b.category,
       }));
     }
-    return localAnalytics.ranked.map((r) => ({
-      name: r.brand.name.length > 18 ? `${r.brand.name.slice(0, 18)}...` : r.brand.name,
-      profit: r.metrics.netRealizedProfitOrLoss,
-      revenue: r.metrics.totalSalesRevenue,
-      margin: r.metrics.totalSalesRevenue > 0 ? Math.round((r.metrics.netRealizedProfitOrLoss / r.metrics.totalSalesRevenue) * 100) : 0,
-      category: 'A',
+    return localAnalytics.abc.map((r) => ({
+      name: compactBrandName(r.brand.name),
+      profit: r.profit,
+      revenue: r.revenue,
+      margin: r.marginPercent,
+      category: r.category,
     }));
-  }, [biData, localAnalytics.ranked]);
+  }, [biData, localAnalytics.abc]);
 
   // Payment Breakdown Pie Data
   const paymentChartData = useMemo(() => {
     if (biData?.paymentMethods) {
+      const methods = biData.paymentMethods;
       return [
-        { name: 'نقدی', value: biData.paymentMethods.PAID_CASH.totalAmount },
-        { name: 'کارتخوان (POS)', value: biData.paymentMethods.PAID_POS.totalAmount },
-        { name: 'نسیه (دفتری)', value: biData.paymentMethods.CREDIT_DEBT.totalAmount },
-        { name: 'اقساطی / جزئی', value: biData.paymentMethods.PARTIAL.totalAmount },
+        { name: 'نقدی', value: methods.PAID_CASH?.totalAmount ?? 0 },
+        { name: 'کارتخوان (POS)', value: methods.PAID_POS?.totalAmount ?? 0 },
+        { name: 'نسیه (دفتری)', value: methods.CREDIT_DEBT?.totalAmount ?? 0 },
+        { name: 'اقساطی / جزئی', value: methods.PARTIAL?.totalAmount ?? 0 },
       ].filter((p) => p.value > 0);
     }
     const counts: Record<string, number> = { نقدی: 0, کارتخوان: 0, نسیه: 0, جزئی: 0 };
@@ -183,27 +242,39 @@ export function AdminAnalytics() {
       .filter((p) => p.value > 0);
   }, [biData, invoices]);
 
-  // Warehouse Distribution Pie Data
-  const warehouseChartData = useMemo(() => {
+  // Warehouse Distribution
+  const warehouseRows = useMemo(() => {
     if (biData?.warehouseDistribution && biData.warehouseDistribution.length > 0) {
-      return biData.warehouseDistribution.map((w) => ({
-        name: w.name,
-        value: w.value,
-      }));
+      return biData.warehouseDistribution;
     }
-    return [{ name: 'انبار مرکزی', value: localAnalytics.totals.inventoryValue }];
-  }, [biData, localAnalytics.totals.inventoryValue]);
+    return [
+      {
+        id: 'local-main',
+        name: 'انبار مرکزی',
+        code: 'MAIN',
+        isDefault: true,
+        boxes: localAnalytics.totals.remainingFullBoxes,
+        packs: localAnalytics.totals.remainingLoosePackets,
+        value: localAnalytics.totals.inventoryValue,
+        sharePercent: 100,
+      },
+    ];
+  }, [biData, localAnalytics.totals]);
 
   // Export Full BI to Excel
   const handleExportBiExcel = () => {
     const wb = XLSX.utils.book_new();
 
     // Sheet 1: Summary & Metrics
+    const summaryRevenue = windowTotals?.revenue ?? localAnalytics.totals.totalSalesRevenue;
+    const summaryCost = windowTotals?.cost ?? localAnalytics.totals.costOfGoodsSold;
+    const summaryProfit = windowTotals?.profit ?? localAnalytics.totals.netRealizedProfitOrLoss;
+    const summaryMargin = windowTotals?.margin ?? localAnalytics.margin;
     const summaryRows = [
-      { شاخص: 'کل فروش ناخالص (تومان)', مقدار: localAnalytics.totals.totalSalesRevenue },
-      { شاخص: 'بهای تمام شده کالای فروش رفته (تومان)', مقدار: localAnalytics.totals.costOfGoodsSold },
-      { شاخص: 'سود خالص کل (تومان)', مقدار: localAnalytics.totals.netRealizedProfitOrLoss },
-      { شاخص: 'درصد حاشیه سود کل', مقدار: `${localAnalytics.margin}%` },
+      { شاخص: 'کل فروش ناخالص (تومان)', مقدار: summaryRevenue },
+      { شاخص: 'بهای تمام شده کالای فروش رفته (تومان)', مقدار: summaryCost },
+      { شاخص: 'سود خالص کل (تومان)', مقدار: summaryProfit },
+      { شاخص: 'درصد حاشیه سود کل', مقدار: `${Math.round(summaryMargin * 10) / 10}%` },
       { شاخص: 'ارزش ریالی موجودی انبار (تومان)', مقدار: localAnalytics.totals.inventoryValue },
       { شاخص: 'تعداد کل باکس‌های موجود', مقدار: localAnalytics.totals.remainingFullBoxes },
       { شاخص: 'تعداد کل پاکت‌های تکی موجود', مقدار: localAnalytics.totals.remainingLoosePackets },
@@ -216,8 +287,8 @@ export function AdminAnalytics() {
     const brandRows = (biData?.abcClassification || localAnalytics.abc).map((b: any) => ({
       'نام برند': b.brandName || b.brand?.name,
       'دسته‌بندی ABC': b.category,
-      'فروش ناخالص (تومان)': b.revenue || b.metrics?.salesRevenue,
-      'سود خالص (تومان)': b.profit || b.metrics?.netRealizedProfitOrLoss,
+      'فروش ناخالص (تومان)': b.revenue ?? b.metrics?.totalSalesRevenue,
+      'سود خالص (تومان)': b.profit ?? b.metrics?.netRealizedProfitOrLoss,
       'حاشیه سود (%)': b.marginPercent ?? 0,
       'باکس فروخته شده': b.soldBoxes ?? b.metrics?.boxesSold,
       'پاکت فروخته شده': b.soldPacks ?? b.metrics?.packetsSold,
@@ -306,29 +377,33 @@ export function AdminAnalytics() {
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           title="حاشیه سود کل (Margin %)"
-          value={percent(localAnalytics.margin)}
-          sub={`فروش ${compactToman(localAnalytics.totals.totalSalesRevenue)} • بهای تمام‌شده ${compactToman(localAnalytics.totals.costOfGoodsSold)}`}
+          value={percent(windowTotals ? windowTotals.margin : localAnalytics.margin)}
+          sub={`فروش ${compactToman(windowTotals ? windowTotals.revenue : localAnalytics.totals.totalSalesRevenue)} • بهای تمام‌شده ${compactToman(windowTotals ? windowTotals.cost : localAnalytics.totals.costOfGoodsSold)}`}
           icon={Percent}
-          accent={localAnalytics.margin >= 0 ? 'emerald' : 'rose'}
+          accent={(windowTotals ? windowTotals.margin : localAnalytics.margin) >= 0 ? 'emerald' : 'rose'}
         />
         <StatCard
           title="ارزش موجودی فعلی انبارها"
-          value={compactToman(biData?.totalInventoryValue || localAnalytics.totals.inventoryValue)}
+          value={compactToman(biData?.totalInventoryValue ?? localAnalytics.totals.inventoryValue)}
           sub={`${faNum(localAnalytics.totals.remainingFullBoxes)} باکس + ${faNum(localAnalytics.totals.remainingLoosePackets)} پاکت در انبار`}
           icon={Boxes}
           accent="purple"
         />
         <StatCard
           title="سود خالص کل (Net Profit)"
-          value={compactToman(localAnalytics.totals.netRealizedProfitOrLoss)}
+          value={compactToman(windowTotals ? windowTotals.profit : localAnalytics.totals.netRealizedProfitOrLoss)}
           valueClassName={
-            localAnalytics.totals.netRealizedProfitOrLoss >= 0
+            (windowTotals ? windowTotals.profit : localAnalytics.totals.netRealizedProfitOrLoss) >= 0
               ? 'text-emerald-600 dark:text-emerald-400'
               : 'text-rose-500'
           }
-          sub={`سود ناخالص: ${compactToman(localAnalytics.totals.totalProfit)}`}
+          sub={
+            windowTotals
+              ? `سود تحقق‌یافته در بازه ${faNum(daysFilter)} روز اخیر`
+              : `سود ناخالص: ${compactToman(localAnalytics.totals.totalProfit)}`
+          }
           icon={Wallet}
-          accent={localAnalytics.totals.netRealizedProfitOrLoss >= 0 ? 'emerald' : 'rose'}
+          accent={(windowTotals ? windowTotals.profit : localAnalytics.totals.netRealizedProfitOrLoss) >= 0 ? 'emerald' : 'rose'}
         />
         <StatCard
           title="هشدار کسری موجودی"
@@ -355,7 +430,7 @@ export function AdminAnalytics() {
           </div>
         </div>
 
-        <div className="mt-6 h-72 w-full">
+        <div className="mt-6 h-72 w-full" dir="ltr">
           {timeSeriesData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={timeSeriesData} margin={{ top: 10, right: 30, left: 10, bottom: 0 }}>
@@ -433,7 +508,7 @@ export function AdminAnalytics() {
             </div>
           </div>
 
-          <div className="mt-5 h-64 w-full">
+          <div className="mt-5 h-64 w-full" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 layout="vertical"
@@ -478,7 +553,7 @@ export function AdminAnalytics() {
             </div>
           </div>
 
-          <div className="mt-5 h-64 w-full">
+          <div className="mt-5 h-64 w-full" dir="ltr">
             {paymentChartData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -510,11 +585,68 @@ export function AdminAnalytics() {
                 </PieChart>
               </ResponsiveContainer>
             ) : (
-              <div className="flex h-full items-center justify-center text-xs text-slate-400">
-                هنوز فاکتوری برای تحلیل پرداخت‌ها ثبت نشده است.
+              <div className="flex h-full items-center justify-center px-6 text-center text-xs text-slate-400">
+                هنوز فاکتوری ثبت نشده است؛ پس از اولین فروش در صندوق (POS)، سهم روش‌های پرداخت اینجا نمایش داده می‌شود.
               </div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Warehouse Distribution */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4 dark:border-slate-800">
+          <div className="grid h-9 w-9 place-items-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <Building2 size={18} />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              توزیع موجودی بین انبارها (Warehouse Distribution)
+            </h2>
+            <span className="text-[11px] text-slate-400">
+              ارزش ریالی و سهم هر انبار از کل موجودی
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {warehouseRows.map((wh) => (
+            <div
+              key={wh.id}
+              className="rounded-xl border border-slate-100 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 truncate text-xs font-bold text-slate-800 dark:text-slate-100">
+                    {wh.name}
+                    {wh.isDefault ? (
+                      <span className="rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-bold text-amber-600 dark:text-amber-400">
+                        پیش‌فرض
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-slate-400">کد: {wh.code}</p>
+                </div>
+                <span className="shrink-0 font-mono text-xs font-bold text-slate-700 dark:text-slate-200">
+                  {toman(wh.value)}
+                </span>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>
+                  {faNum(wh.boxes)} باکس + {faNum(wh.packs)} پاکت
+                </span>
+                <span className="font-bold text-blue-600 dark:text-blue-400">
+                  {faNum(wh.sharePercent)}٪
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70 dark:bg-slate-700/70">
+                <div
+                  className="h-full rounded-full bg-blue-500"
+                  style={{ width: `${Math.min(100, Math.max(0, wh.sharePercent))}%` }}
+                />
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -548,7 +680,14 @@ export function AdminAnalytics() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-              {(biData?.abcClassification || localAnalytics.abc).map((item: any, idx: number) => {
+              {!hasAbcSales ? (
+                <tr>
+                  <td colSpan={7} className="py-6 text-center text-slate-400">
+                    در بازه {faNum(daysFilter)} روز اخیر فروشی ثبت نشده است؛ بازه زمانی دیگری را انتخاب کنید.
+                  </td>
+                </tr>
+              ) : (
+                (biData?.abcClassification || localAnalytics.abc).map((item: any, idx: number) => {
                 const category = item.category || 'A';
                 return (
                   <tr key={item.brandId || item.brand?.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
@@ -586,7 +725,8 @@ export function AdminAnalytics() {
                     </td>
                   </tr>
                 );
-              })}
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -694,7 +834,7 @@ export function AdminAnalytics() {
                       {c.fullName} {c.shopName ? `(${c.shopName})` : ''}
                     </p>
                     <span className="text-[10px] text-slate-400">
-                      {c.phone || 'بدون شماره'} {c.dueDate ? `• سررسید: ${c.dueDate}` : ''}
+                      {c.phone || 'بدون شماره'} {c.dueDate ? `• سررسید: ${formatJalali(c.dueDate)}` : ''}
                     </span>
                   </div>
                   <span className="font-mono font-bold text-rose-600 dark:text-rose-400 shrink-0">

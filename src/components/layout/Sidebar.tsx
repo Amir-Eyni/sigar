@@ -63,7 +63,6 @@ export function Sidebar() {
   const collapsed = useStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useStore((s) => s.toggleSidebar);
   const userRole = useStore((s) => s.userRole);
-  const setUserRole = useStore((s) => s.setUserRole);
 
   const mobileNavOpen = useUi((s) => s.mobileNavOpen);
   const setMobileNav = useUi((s) => s.setMobileNav);
@@ -141,21 +140,14 @@ export function Sidebar() {
               {userRole === 'ADMIN' ? 'مدیر سیستم' : userRole === 'CASHIER' ? 'صندوق‌دار' : 'انباردار'}
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-1">
-            {(['ADMIN', 'CASHIER', 'WAREHOUSE'] as UserRole[]).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setUserRole(r)}
-                className={`rounded-lg border py-1 text-[10px] font-bold transition ${
-                  userRole === r
-                    ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-400'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800'
-                }`}
-              >
-                {r === 'ADMIN' ? 'مدیر' : r === 'CASHIER' ? 'صندوق' : 'انبار'}
-              </button>
-            ))}
+          <div className="grid grid-cols-1 gap-1">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 py-1.5 text-center text-[10px] font-bold text-amber-700 dark:text-amber-400">
+              {userRole === 'ADMIN'
+                ? 'مدیر سیستم — دسترسی کامل'
+                : userRole === 'CASHIER'
+                  ? 'صندوق‌دار'
+                  : 'انباردار'}
+            </div>
           </div>
         </div>
 

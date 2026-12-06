@@ -1,6 +1,32 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
+/**
+ * Jalali (Persian) calendar helpers.
+ * Dates are stored as zero padded ASCII strings (`YYYY/MM/DD`) so plain
+ * lexicographic comparison is chronologically correct.
+ */
+const jalaliFormatter = new Intl.DateTimeFormat('en-u-ca-persian', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+function toJalali(date: Date): string {
+  const parts = jalaliFormatter.formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const year = get('year').replace(/\D/g, '');
+  const month = get('month').padStart(2, '0');
+  const day = get('day').padStart(2, '0');
+  return `${year}/${month}/${day}`;
+}
+
+function daysAgoJalali(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return toJalali(date);
+}
+
 @Injectable()
 export class AnalyticsService {
   constructor(private prisma: PrismaService) {}
@@ -123,6 +149,9 @@ export class AnalyticsService {
   }
 
   async getBiOverview(tenantId: string, days = 30) {
+    // Clamp the requested window so a malformed query cannot produce nonsense.
+    const windowDays = Math.min(365, Math.max(1, Math.floor(Number(days)) || 30));
+    const cutoffDate = daysAgoJalali(windowDays);
     const [brands, warehouses, invoices, payments, customers, transactions] = await Promise.all([
       this.prisma.brand.findMany({
         where: { tenantId },
@@ -159,6 +188,9 @@ export class AnalyticsService {
     ]);
 
     // 1. Daily Time-Series (Revenue, Cost, Profit, Boxes, Packs)
+    // Only sales inside the requested window are included.
+    const windowTransactions = transactions.filter((tx) => tx.jalaliDate >= cutoffDate);
+
     const dailyMap = new Map<
       string,
       {
@@ -172,7 +204,7 @@ export class AnalyticsService {
       }
     >();
 
-    for (const tx of transactions) {
+    for (const tx of windowTransactions) {
       const dateKey = tx.jalaliDate;
       if (!dailyMap.has(dateKey)) {
         dailyMap.set(dateKey, {
@@ -218,7 +250,10 @@ export class AnalyticsService {
 
     // 3. ABC Classification & Profit Ranking
     const brandProfits = brands.map((b) => {
-      const sales = b.transactions.filter((t) => t.type === 'box_sale' || t.type === 'pack_sale');
+      const sales = b.transactions.filter(
+        (t) =>
+          (t.type === 'box_sale' || t.type === 'pack_sale') && t.jalaliDate >= cutoffDate,
+      );
       const revenue = sales.reduce((s, t) => s + t.totalAmount, 0);
       const profit = sales.reduce((s, t) => s + t.netProfit, 0);
       const soldBoxes = sales.filter((t) => t.type === 'box_sale').reduce((s, t) => s + t.qty, 0);
@@ -249,16 +284,20 @@ export class AnalyticsService {
     const totalProfitSum = brandProfits.reduce((s, b) => s + Math.max(0, b.profit), 0) || 1;
 
     let cumulativeProfit = 0;
-    const abcClassification = brandProfits.map((item) => {
-      cumulativeProfit += Math.max(0, item.profit);
+    const abcClassification = brandProfits.map((item, index) => {
       const shareOfTotal = Math.round((Math.max(0, item.profit) / totalProfitSum) * 100);
+      cumulativeProfit += Math.max(0, item.profit);
       const cumulativeShare = Math.round((cumulativeProfit / totalProfitSum) * 100);
 
+      // The biggest profit driver is always class A, even when it alone
+      // accounts for more than 90% of the total profit.
       let category: 'A' | 'B' | 'C' = 'A';
-      if (cumulativeShare > 90) {
-        category = 'C';
-      } else if (cumulativeShare > 70) {
-        category = 'B';
+      if (index > 0) {
+        if (cumulativeShare > 90) {
+          category = 'C';
+        } else if (cumulativeShare > 70) {
+          category = 'B';
+        }
       }
 
       return {
@@ -272,13 +311,16 @@ export class AnalyticsService {
     // 4. Smart Reorder & Dead-Stock Analysis
     const smartReorderAndDeadStock = brands.map((b) => {
       const packetsPerBox = b.packetsPerBox || 10;
-      const sales = b.transactions.filter((t) => t.type === 'box_sale' || t.type === 'pack_sale');
+      const sales = b.transactions.filter(
+        (t) =>
+          (t.type === 'box_sale' || t.type === 'pack_sale') && t.jalaliDate >= cutoffDate,
+      );
       const totalSoldPackets = sales.reduce(
         (s, t) => s + (t.type === 'box_sale' ? t.qty * packetsPerBox : t.qty),
         0,
       );
 
-      const dailyBurnRate = Number((totalSoldPackets / Math.max(1, days)).toFixed(1));
+      const dailyBurnRate = Number((totalSoldPackets / windowDays).toFixed(1));
       const totalStockPackets = b.purchaseBatches.reduce((s, batch) => s + batch.remainingPackets, 0);
       const remainingBoxes = Math.floor(totalStockPackets / packetsPerBox);
       const remainingPacks = totalStockPackets % packetsPerBox;
@@ -312,6 +354,18 @@ export class AnalyticsService {
     });
 
     // 5. Warehouse Distribution
+    // Total inventory value is computed from every brand batch (including
+    // batches that are not assigned to a warehouse) to stay consistent with
+    // the summary endpoint, while the distribution below is per warehouse.
+    const totalInventoryValue = brands.reduce(
+      (sum, brand) =>
+        sum +
+        brand.purchaseBatches.reduce(
+          (batchSum, batch) => batchSum + batch.remainingPackets * batch.unitCostPerPacket,
+          0,
+        ),
+      0,
+    );
     let totalStockAllWarehouses = 0;
     const whStats = warehouses.map((wh) => {
       let boxes = 0;
@@ -376,7 +430,7 @@ export class AnalyticsService {
       smartReorderAndDeadStock,
       warehouseDistribution,
       topDebtors: debtorList,
-      totalInventoryValue: totalStockAllWarehouses,
+      totalInventoryValue,
     };
   }
 }

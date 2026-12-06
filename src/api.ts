@@ -1,8 +1,15 @@
-export const API_BASE =
-  (typeof import.meta !== 'undefined' &&
-    ((import.meta as any).env?.VITE_API_BASE_URL ||
-      (import.meta as any).env?.VITE_API_URL)) ||
-  'http://localhost:3000/api/v1';
+const explicitApiBase =
+  typeof import.meta !== 'undefined'
+    ? (import.meta as any).env?.VITE_API_BASE_URL || (import.meta as any).env?.VITE_API_URL
+    : undefined;
+
+const isLocalDev =
+  typeof window !== 'undefined' &&
+  /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname);
+
+// Locally the API runs on its own port; in production (Vercel) the API is
+// served from the same origin through the serverless function at /api/v1.
+export const API_BASE = explicitApiBase || (isLocalDev ? 'http://localhost:3000/api/v1' : '/api/v1');
 
 const TOKEN_KEY = 'sigar:jwt:token';
 const USER_KEY = 'sigar:jwt:user';
@@ -73,7 +80,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     } catch {
       // fallback
     }
-    throw new Error(errorMsg);
+    const error: any = new Error(errorMsg);
+    error.status = response.status;
+    throw error;
   }
 
   if (response.status === 204) {
