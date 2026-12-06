@@ -6,8 +6,6 @@ import {
   EyeOff,
   Lock,
   LogIn,
-  ShieldCheck,
-  Store,
   User,
   UserPlus,
 } from 'lucide-react';
@@ -252,7 +250,7 @@ export function AuthScreen() {
             </Button>
           </form>
 
-          {tab === 'login' ? (
+          {tab === 'login' && (
             <div className="mt-5 rounded-xl border border-slate-700/60 bg-slate-800/40 p-3">
               <div className="text-[11px] font-bold text-slate-400">
                 حساب ندارید؟{' '}
@@ -265,18 +263,7 @@ export function AuthScreen() {
                 </button>
               </div>
             </div>
-          ) : (
-            <p className="mt-4 flex items-start gap-1.5 text-[11px] leading-5 text-slate-500">
-              <ShieldCheck size={13} className="mt-1 shrink-0" />
-              با ساخت حساب، بلافاصله وارد سامانه می‌شوید و دسترسی‌ها بر اساس نقش انتخابی تنظیم
-              می‌شود.
-            </p>
           )}
-        </div>
-
-        <div className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
-          <Store size={13} />
-          <span>فروشگاه سیگار و دخانیات مرکزی • اطلاعات شما روی سرور ذخیره می‌شود</span>
         </div>
       </div>
     </div>
